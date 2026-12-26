@@ -1,3 +1,4 @@
+
 name: Build KHR GPS TIMEMARK Android APK V5.8.46
 
 on:
@@ -28,7 +29,9 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Accept SDK Licenses and Install Packages
+        shell: bash
         run: |
+          set -e
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
@@ -92,7 +95,6 @@ jobs:
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -106,12 +108,10 @@ jobs:
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
-
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
-
                   </activity>
               </application>
           </manifest>
@@ -126,11 +126,9 @@ jobs:
           import android.webkit.WebViewClient;
           import android.webkit.WebChromeClient;
           import android.webkit.GeolocationPermissions;
-          import android.webkit.PermissionRequest;
           import android.webkit.WebSettings;
 
           public class MainActivity extends Activity {
-
               WebView webView;
 
               @Override
@@ -138,26 +136,18 @@ jobs:
                   super.onCreate(savedInstanceState);
 
                   webView = new WebView(this);
-
                   WebSettings settings = webView.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
                   settings.setGeolocationEnabled(true);
 
                   webView.setWebViewClient(new WebViewClient());
-
                   webView.setWebChromeClient(new WebChromeClient() {
-
                       @Override
                       public void onGeolocationPermissionsShowPrompt(
                           String origin,
                           GeolocationPermissions.Callback callback) {
                           callback.invoke(origin, true, false);
-                      }
-
-                      @Override
-                      public void onPermissionRequest(PermissionRequest request) {
-                          request.grant(request.getResources());
                       }
                   });
 
