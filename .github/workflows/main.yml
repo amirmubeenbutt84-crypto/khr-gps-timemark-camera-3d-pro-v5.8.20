@@ -284,14 +284,50 @@ jobs:
           org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
           EOF
 
-      - name: Download Gradle
-        run: |
-          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
-          unzip -q gradle-8.9-bin.zip
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-8.9-khr-gps-v5.8.46
+          restore-keys: |
+            ${{ runner.os }}-gradle-8.9-
 
-      - name: Build APK
+      - name: Download Gradle
+        shell: bash
         run: |
-          ./gradle-8.9/bin/gradle --no-daemon --stacktrace assembleDebug
+          set -e
+          if [ ! -x ./gradle-8.9/bin/gradle ]; then
+            wget --retry-connrefused --waitretry=5 --tries=5 -q \
+              https://services.gradle.org/distributions/gradle-8.9-bin.zip
+            unzip -q gradle-8.9-bin.zip
+          fi
+
+      - name: Build APK with retry for Maven rate limits
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Gradle build attempt ${attempt} of 4"
+            if ./gradle-8.9/bin/gradle \
+              --no-daemon \
+              --stacktrace \
+              --max-workers=2 \
+              assembleDebug; then
+              echo "APK build succeeded."
+              exit 0
+            else
+              result=$?
+              echo "Gradle build attempt failed with exit code ${result}."
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 45))
+              echo "Build failed (exit ${result}). Retrying in ${delay} seconds."
+              sleep "$delay"
+            fi
+          done
+          echo "ERROR: Gradle build failed after 4 attempts."
+          exit 1
 
       - name: Verify APK
         run: |
