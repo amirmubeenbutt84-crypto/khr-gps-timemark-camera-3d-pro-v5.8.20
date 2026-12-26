@@ -5,9 +5,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'KHR_GPS_TIMEMARK_CAMERA_3D_PRO_V5.8.46_EDITABLE_CLOUD.html'
-      - '.github/workflows/main.yml'
 
 permissions:
   contents: read
@@ -27,20 +24,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept Android SDK Licenses
-        run: |
-          yes | sdkmanager --licenses || true
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
+      - name: Accept SDK Licenses and Install Packages
         run: |
+          yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Check HTML File
+        run: |
+          test -f index.html || {
+            echo "ERROR: index.html not found"
+            exit 1
+          }
 
       - name: Create Android Project
         run: |
           mkdir -p app/src/main/assets
           mkdir -p app/src/main/java/com/khr/gps
 
-          cp KHR_GPS_TIMEMARK_CAMERA_3D_PRO_V5.8.46_EDITABLE_CLOUD.html app/src/main/assets/index.html
+          cp index.html app/src/main/assets/index.html
 
           cat > settings.gradle <<'EOF'
           pluginManagement {
@@ -88,6 +92,7 @@ jobs:
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -171,7 +176,7 @@ jobs:
           }
           EOF
 
-      - name: Build Android APK
+      - name: Build APK
         run: |
           wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
           unzip -q gradle-8.9-bin.zip
