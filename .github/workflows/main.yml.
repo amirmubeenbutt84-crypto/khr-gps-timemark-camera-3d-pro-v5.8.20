@@ -27,15 +27,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install tools
+      - name: Accept Android SDK Licenses
         run: |
-          sudo apt-get update
-          sudo apt-get install -y wget unzip
+          yes | sdkmanager --licenses || true
 
-      - name: Create Android project
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Create Android Project
         run: |
           mkdir -p app/src/main/assets
           mkdir -p app/src/main/java/com/khr/gps
@@ -92,17 +92,21 @@ jobs:
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
               <uses-permission android:name="android.permission.CAMERA"/>
+
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="KHR GPS TIMEMARK"
                   android:usesCleartextTraffic="true">
+
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
+
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
+
                   </activity>
               </application>
           </manifest>
@@ -121,21 +125,28 @@ jobs:
           import android.webkit.WebSettings;
 
           public class MainActivity extends Activity {
+
               WebView webView;
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+
                   webView = new WebView(this);
+
                   WebSettings settings = webView.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
                   settings.setGeolocationEnabled(true);
-                  settings.setMediaPlaybackRequiresUserGesture(false);
+
                   webView.setWebViewClient(new WebViewClient());
+
                   webView.setWebChromeClient(new WebChromeClient() {
+
                       @Override
-                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                      public void onGeolocationPermissionsShowPrompt(
+                          String origin,
+                          GeolocationPermissions.Callback callback) {
                           callback.invoke(origin, true, false);
                       }
 
@@ -144,26 +155,31 @@ jobs:
                           request.grant(request.getResources());
                       }
                   });
+
                   setContentView(webView);
                   webView.loadUrl("file:///android_asset/index.html");
               }
 
               @Override
               public void onBackPressed() {
-                  if (webView.canGoBack()) webView.goBack();
-                  else super.onBackPressed();
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
               }
           }
           EOF
 
-      - name: Build APK
+      - name: Build Android APK
         run: |
           wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
           unzip -q gradle-8.9-bin.zip
-          ./gradle-8.9/bin/gradle assembleDebug
+          ./gradle-8.9/bin/gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: KHR-GPS-TIMEMARK-APK-V5.8.46
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
