@@ -1,39 +1,264 @@
-name: Build KHR GPS TIMEMARK Android APK
+
+name: Build KHR GPS TIMEMARK Android APK V5.8.46
 
 on:
-  push:
-    branches: [ "main", "master" ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build KHR GPS TIMEMARK APK
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
-          cache: gradle
+          java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          log-accepted-android-sdk-licenses: false
+      - name: Check HTML Source
+        shell: bash
+        run: |
+          echo "Checking HTML source file..."
+          if [ ! -f "index.html" ]; then
+            echo "ERROR: index.html not found in repository root."
+            echo "Available files:"
+            ls -la
+            exit 1
+          fi
+          echo "HTML source found."
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import glob
+          import shutil
+          import subprocess
+
+          sdk = os.environ["ANDROID_HOME"]
+
+          paths = [
+              sdk + "/cmdline-tools/latest/bin/sdkmanager",
+              sdk + "/cmdline-tools/20.0/bin/sdkmanager",
+              sdk + "/cmdline-tools/16.0/bin/sdkmanager"
+          ]
+
+          paths += glob.glob(sdk + "/cmdline-tools/*/bin/sdkmanager")
+
+          manager = next(
+              (p for p in paths if os.path.isfile(p)),
+              shutil.which("sdkmanager")
+          )
+
+          if not manager:
+              raise SystemExit("ERROR: Android sdkmanager not found")
+
+          print("Using SDK Manager:", manager)
+
+          subprocess.run(
+              [manager, "--sdk_root=" + sdk, "--licenses"],
+              input="y\n" * 100,
+              text=True,
+              check=True
+          )
+
+          print("Android SDK licenses accepted.")
+
+          subprocess.run(
+              [
+                  manager,
+                  "--sdk_root=" + sdk,
+                  "platform-tools",
+                  "platforms;android-35",
+                  "build-tools;35.0.0"
+              ],
+              check=True
+          )
+
+          print("Android SDK packages installed.")
+          PY
+
+      - name: Create Android Project
+        shell: bash
+        run: |
+          set -e
+
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/java/com/khr/gps
+
+          cp index.html app/src/main/assets/index.html
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "KHRGPSTIMEMARK"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.khr.gps'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.khr.gps'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 5846
+                  versionName '5.8.46'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+
+              <application
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="KHR GPS TIMEMARK"
+                  android:usesCleartextTraffic="true">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/khr/gps/MainActivity.java <<'EOF'
+          package com.khr.gps;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebChromeClient;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.WebSettings;
+
+          public class MainActivity extends Activity {
+
+              private WebView webView;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  webView = new WebView(this);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setGeolocationEnabled(true);
+                  settings.setAllowFileAccess(true);
+
+                  webView.setWebViewClient(new WebViewClient());
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onGeolocationPermissionsShowPrompt(
+                              String origin,
+                              GeolocationPermissions.Callback callback) {
+                          callback.invoke(origin, true, false);
+                      }
+                  });
+
+                  setContentView(webView);
+                  webView.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+      - name: Setup Gradle
+        shell: bash
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q gradle-8.9-bin.zip
 
       - name: Build Android APK
-        run: ./gradlew assembleRelease --stacktrace
+        shell: bash
+        run: |
+          ./gradle-8.9/bin/gradle \
+            --no-daemon \
+            --stacktrace \
+            assembleDebug
 
-      - name: Upload APK artifact
+      - name: Verify APK
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK file was not generated."
+            exit 1
+          fi
+
+          ls -lh "$APK"
+          echo "APK BUILD SUCCESSFUL"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: khr-gps-timemark-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: KHR-GPS-TIMEMARK-APK-V5.8.46
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
